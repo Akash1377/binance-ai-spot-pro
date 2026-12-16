@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Binance AI Spot PRO · 1Y Backtest</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131f31;--muted:#9aabc0;--green:#32d296;--line:#2a3c54}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf3fb;font:14px/1.5 system-ui}header{padding:18px;background:#101b2b;border-bottom:1px solid var(--line)}main{max-width:1000px;margin:auto;padding:14px;display:grid;gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}h1{font-size:22px;margin:4px 0}.muted{color:var(--muted)}button,select{padding:11px;border:1px solid var(--line);border-radius:9px;background:#0d1726;color:#fff;width:100%;font:inherit}button{background:var(--green);color:#062117;font-weight:800;margin:5px 0}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stats div{background:#0e1928;padding:10px;border-radius:8px}.stats b{display:block;font-size:18px}.progress{height:10px;background:#0d1726;border-radius:9px;overflow:hidden}.bar{height:100%;width:0;background:var(--green)}table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}td,th{text-align:right;padding:8px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}.scroll{overflow:auto}.warn{background:#352b1c;padding:10px;border-radius:8px}.good{color:var(--green)}.bad{color:#ff8888}@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+</style></head><body>
+<header><div class="muted">BINANCE OFFICIAL PUBLIC MARKET DATA · PAPER BACKTEST ONLY</div><h1>AI SPOT PRO · FULL-YEAR BACKTEST</h1><div class="muted">1-year historical simulation · no exchange orders · no API key</div></header>
+<main>
+<section class="card">
+<h3>Test configuration</h3>
+<div class="grid"><div><label>Market set</label><select id="pairs"><option value="10">10 USDT pairs (full set)</option><option value="3">Top 3 (BTC, ETH, SOL)</option></select></div><div><label>Timeframes</label><select id="tfs"><option value="all">All Binance standard intervals</option><option value="common">Common intervals (5m, 15m, 1h, 4h, 1d)</option></select></div><div><label>Starting equity (USDT)</label><select id="equity"><option>1000</option><option>500</option><option>100</option><option>10000</option></select></div><div><label>Risk / trade</label><select id="risk"><option value=".005">0.5%</option><option value=".01">1%</option></select></div></div>
+<p class="muted small">Intervals: 1m, 3m, 5m, 15m, 30m, 1h, 2h, 4h, 6h, 8h, 12h, 1d, 3d, 1w, 1M. The API's supported interval list is used. Each timeframe is tested independently with the same candle-based rules.</p>
+<div class="warn">Large run warning: 1-minute history for one year requires hundreds of paginated API requests per pair. Run may take a long time and may be interrupted by network/API limits. Keep this page open. No fabricated or estimated results are shown.</div>
+<button id="start">START 1-YEAR BACKTEST</button><button id="stop" style="background:#46566c;color:white" disabled>STOP RUN</button>
+<div class="progress"><div class="bar" id="bar"></div></div><p id="progress" class="muted">Ready. Select configuration and start.</p>
+</section>
+<section class="card"><h3>Overall results</h3><div class="stats"><div>Net PnL<b id="pnl">—</b></div><div>Win rate<b id="wr">—</b></div><div>Profit factor<b id="pf">—</b></div><div>Max drawdown<b id="dd">—</b></div><div>Total trades<b id="trades">—</b></div><div>Ending equity<b id="end">—</b></div></div><p class="muted small" id="status">No test run yet.</p></section>
+<section class="card"><h3>Timeframe summary</h3><div class="scroll"><table><thead><tr><th>Timeframe</th><th>Trades</th><th>Win %</th><th>Net PnL</th><th>PF</th><th>Max DD</th></tr></thead><tbody id="tfbody"><tr><td colspan="6">No results.</td></tr></tbody></table></div></section>
+<section class="card"><h3>Pair summary</h3><div class="scroll"><table><thead><tr><th>Pair</th><th>Trades</th><th>Win %</th><th>Net PnL</th><th>PF</th></tr></thead><tbody id="pairbody"><tr><td colspan="5">No results.</td></tr></tbody></table></div></section>
+<section class="card"><h3>Methodology & limitations</h3><ul class="muted"><li>Signal evaluated on a completed candle; entry at next candle open.</li><li>EMA 50/200 trend, EMA 12/26 momentum, RSI 50–70, volume above prior 20-candle average, and a recent low-sweep proxy.</li><li>Stop = 1.5 ATR; target = 3 ATR. Risk sizing = selected equity risk fraction.</li><li>Fee assumption: 0.1% per side; slippage assumption: 0.05% per side, applied conservatively.</li><li>If stop and target both touch in one candle, stop is assumed first. This is conservative but intrabar order is unknown.</li><li>Each pair/timeframe is simulated independently from the selected starting equity; summary totals aggregate independent runs, not a single portfolio equity curve.</li><li>Rule score/proxy logic is experimental; this is not proof of future profitability. Data gaps, market impact, taxes, and real execution are not fully modelled.</li></ul></section>
+</main>
+<script>
+const API='https://data-api.binance.vision/api/v3', pairsAll=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','LINKUSDT','AVAXUSDT','TRXUSDT'], allTF=['1m','3m','5m','15m','30m','1h','2h','4h','6h','8h','12h','1d','3d','1w','1M'], commonTF=['5m','15m','1h','4h','1d'];
+let cancelled=false, running=false;
+const $=id=>document.getElementById(id), fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function ema(a,p){let k=2/(p+1),v=a[0];for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
+function rsi(a,i,p=14){let g=0,l=0;for(let j=i-p+1;j<=i;j++){let d=a[j]-a[j-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+g/l)}
+function atr(a,i,p=14){let s=0;for(let j=i-p+1;j<=i;j++)s+=Math.max(a[j].h-a[j].l,Math.abs(a[j].h-a[j-1].c),Math.abs(a[j].l-a[j-1].c));return s/p}
+async function getYear(pair,tf,start,end){
+ let out=[],cursor=start,guard=0;
+ while(cursor<end&&!cancelled){let url=API+'/klines?symbol='+pair+'&interval='+tf+'&startTime='+cursor+'&endTime='+end+'&limit=1000',res;
+  for(let attempt=0;attempt<4;attempt++){try{res=await fetch(url);if(res.status===429||res.status>=500){await sleep(1200*(attempt+1));continue}if(!res.ok)throw Error('HTTP '+res.status+' for '+pair+' '+tf);break}catch(e){if(attempt===3)throw e;await sleep(800*(attempt+1))}}
+  if(!res||!res.ok)throw Error('Binance API rate/network error');let data=await res.json();if(!data.length)break;
+  for(const x of data)out.push({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]});
+  let next=+data[data.length-1][0]+1;if(next<=cursor)break;cursor=next;guard++;if(guard>600)throw Error('Pagination safety limit');await sleep(80);
+ }
+ // Exclude still-forming last candle.
+ const now=Date.now();return out.filter(x=>x.t<now-60000);
+}
+function simulate(candles,initial,risk){
+ let trades=[],eq=initial,peak=initial,maxDD=0,pos=null,grossWin=0,grossLoss=0;
+ const closes=candles.map(x=>x.c);
+ for(let i=205;i<candles.length-1;i++){
+  let bar=candles[i],prev=candles[i-1];
+  if(pos){
+   let exit=null,why='';
+   if(bar.l<=pos.sl){exit=pos.sl;why='SL'}else if(bar.h>=pos.tp){exit=pos.tp;why='TP'}
+   if(exit!==null){let raw=(exit-pos.entry)*pos.qty,exitCost=exit*pos.qty*.0015,net=raw-pos.entry*pos.qty*.0015-exitCost;eq+=net;trades.push({net,why});if(net>=0)grossWin+=net;else grossLoss+=-net;pos=null;peak=Math.max(peak,eq);maxDD=Math.max(maxDD,(peak-eq)/peak);i++;continue}
+  }
+  if(!pos){
+   const e50=ema(closes.slice(i-199,i+1),50),e200=ema(closes.slice(i-199,i+1),200),e12=ema(closes.slice(i-25,i+1),12),e26=ema(closes.slice(i-25,i+1),26),rv=rsi(closes,i),av=atr(candles,i);
+   let volSum=0;for(let k=i-20;k<i;k++)volSum+=candles[k].v;let vol=bar.v>volSum/20;
+   let priorLow=Infinity;for(let k=i-12;k<i;k++)priorLow=Math.min(priorLow,candles[k].l);
+   let sweep=bar.l<priorLow&&bar.c>priorLow;
+   let score=(e50>e200?20:0)+(e12>e26&&rv>=50&&rv<=70?20:0)+(vol?10:0)+(sweep?15:0);
+   if(e50>e200&&e12>e26&&rv>=50&&rv<=70&&(sweep||score>=60)&&score>=60&&av>0){
+    let entry=candles[i+1].o*(1+.0005),sl=bar.c-1.5*av,tp=bar.c+3*av,riskCash=eq*risk,qty=riskCash/(entry-sl);
+    if(qty>0&&Number.isFinite(qty)){pos={entry,sl,tp,qty};}
+   }
+  }
+ }
+ if(pos){let last=candles[candles.length-1].c,raw=(last-pos.entry)*pos.qty,net=raw-pos.entry*pos.qty*.0015-last*pos.qty*.0015;eq+=net;trades.push({net,why:'EOD'});if(net>=0)grossWin+=net;else grossLoss+=-net;peak=Math.max(peak,eq);maxDD=Math.max(maxDD,(peak-eq)/peak)}
+ let wins=trades.filter(t=>t.net>0).length;return{trades:trades.length,wins,winRate:trades.length?wins/trades.length*100:0,pnl:eq-initial,equity:eq,pf:grossLoss?grossWin/grossLoss:(grossWin?Infinity:0),dd:maxDD*100};
+}
+function rowHTML(r,cols){return '<tr>'+cols.map(k=>'<td>'+r[k]+'</td>').join('')+'</tr>'}
+async function run(){
+ if(running)return;running=true;cancelled=false;$('start').disabled=true;$('stop').disabled=false;
+ let pairs=pairsAll.slice(0,Number($('pairs').value)),tfs=$('tfs').value==='all'?allTF:commonTF,initial=Number($('equity').value),risk=Number($('risk').value),start=Date.now()-365*24*60*60*1000,end=Date.now();
+ let tfAgg={},pairAgg={},totalTrades=0,totalWins=0,totalPnl=0,totalGrossWin=0,totalGrossLoss=0,worstDD=0,done=0,total=pairs.length*tfs.length,errors=[];
+ for(let tf of tfs)tfAgg[tf]={trades:0,wins:0,pnl:0,gw:0,gl:0,dd:0};
+ for(let pair of pairs)pairAgg[pair]={trades:0,wins:0,pnl:0,gw:0,gl:0};
+ try{
+  for(let tf of tfs){for(let pair of pairs){if(cancelled)break;
+   $('progress').textContent='Downloading '+pair+' · '+tf+' · '+(done+1)+'/'+total;
+   try{
+    let data=await getYear(pair,tf,start,end);if(data.length<220)throw Error('Not enough candles ('+data.length+')');
+    let r=simulate(data,initial,risk),t= tfAgg[tf],p=pairAgg[pair];
+    for(let a of [t,p]){a.trades+=r.trades;a.wins+=r.wins;a.pnl+=r.pnl}
+    t.gw+=Math.max(0,r.pnl);t.gl+=Math.max(0,-r.pnl);t.dd=Math.max(t.dd,r.dd);
+    p.gw+=Math.max(0,r.pnl);p.gl+=Math.max(0,-r.pnl);
+    totalTrades+=r.trades;totalWins+=r.wins;totalPnl+=r.pnl;totalGrossWin+=Math.max(0,r.pnl);totalGrossLoss+=Math.max(0,-r.pnl);worstDD=Math.max(worstDD,r.dd);
+   }catch(e){errors.push(pair+' '+tf+': '+e.message)}
+   done++;$('bar').style.width=(done/total*100)+'%';$('progress').textContent='Completed '+done+'/'+total+' · '+pair+' '+tf+' · '+errors.length+' errors';await sleep(120);
+  }if(cancelled)break}
+  const pf=totalGrossLoss?totalGrossWin/totalGrossLoss:(totalGrossWin?Infinity:0),wr=totalTrades?totalWins/totalTrades*100:0;
+  $('pnl').textContent=(totalPnl>=0?'+':'')+fmt(totalPnl)+' USDT';$('pnl').className=totalPnl>=0?'good':'bad';$('wr').textContent=fmt(wr)+'%';$('pf').textContent=Number.isFinite(pf)?fmt(pf):'∞';$('dd').textContent=fmt(worstDD)+'% (worst run)';$('trades').textContent=totalTrades;$('end').textContent=fmt(initial+totalPnl)+'*';
+  $('tfbody').innerHTML=Object.entries(tfAgg).map(([tf,a])=>'<tr><td>'+tf+'</td><td>'+a.trades+'</td><td>'+fmt(a.trades?a.wins/a.trades*100:0)+'%</td><td class="'+(a.pnl>=0?'good':'bad')+'">'+(a.pnl>=0?'+':'')+fmt(a.pnl)+'</td><td>'+(a.gl?fmt(a.gw/a.gl):(a.gw?'∞':'0'))+'</td><td>'+fmt(a.dd)+'%</td></tr>').join('');
+  $('pairbody').innerHTML=Object.entries(pairAgg).map(([pair,a])=>'<tr><td>'+pair+'</td><td>'+a.trades+'</td><td>'+fmt(a.trades?a.wins/a.trades*100:0)+'%</td><td class="'+(a.pnl>=0?'good':'bad')+'">'+(a.pnl>=0?'+':'')+fmt(a.pnl)+'</td><td>'+(a.gl?fmt(a.gw/a.gl):(a.gw?'∞':'0'))+'</td></tr>').join('');
+  $('status').textContent='Finished '+done+'/'+total+' combinations. '+errors.length+' failed. *Ending equity is a simple sum of independent pair/timeframe tests, not one tradable portfolio.';
+  if(errors.length)$('status').textContent+=' Errors: '+errors.slice(0,8).join(' | ');
+ }finally{running=false;$('start').disabled=false;$('stop').disabled=true;if(cancelled)$('progress').textContent+=' · Stopped by user'}
+}
+$('start').onclick=run;$('stop').onclick=()=>{cancelled=true;$('progress').textContent='Stopping after current request…'};
+</script></body></html>
